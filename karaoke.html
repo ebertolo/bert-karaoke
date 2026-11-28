@@ -26,16 +26,21 @@ button.big{background:var(--acc);color:#1a0b33}
 button:hover,a.btn:hover{filter:brightness(1.15)}
 button:disabled{opacity:.45;cursor:default}
 main{padding:14px max(3vw,14px) 30px;max-width:1400px;margin:auto}
-.stage{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:18px;align-items:start}
+.stage{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:18px;align-items:start;margin-top:18px}
 @media(max-width:900px){.stage{grid-template-columns:minmax(0,1fr)}}
 .video{aspect-ratio:16/9;background:#000;border-radius:18px;overflow:hidden;position:relative}
 .video>div,.video iframe{position:absolute;inset:0;width:100%;height:100%}
 .vmsg{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px;gap:12px;color:var(--dim)}
-.lyrics{background:rgba(0,0,0,.3);border-radius:18px;padding:22px;min-height:340px;display:flex;flex-direction:column;justify-content:center;gap:10px;text-align:center}
-.prev{color:#8f7fbf;font-size:clamp(20px,2.4vw,30px);min-height:1.4em}
-.cur{font-size:clamp(34px,4.6vw,64px);font-weight:800;line-height:1.15;min-height:2.3em;display:flex;align-items:center;justify-content:center;text-wrap:balance}
+.lyrics{background:rgba(0,0,0,.3);border-radius:18px;padding:22px clamp(12px,3vw,40px);min-height:300px;overflow:hidden;display:flex;flex-direction:column;justify-content:center;gap:10px;text-align:center}
+.prev,.next,.cur{white-space:nowrap}
+.prev{color:#8f7fbf;font-size:clamp(20px,2.4vw,34px);min-height:1.4em}
+.cur{font-size:clamp(34px,5.5vw,80px);font-weight:800;line-height:1.2;min-height:1.4em;display:flex;align-items:center;justify-content:center}
+.cur span{display:inline-block}
 .cur span{background:linear-gradient(90deg,var(--acc) var(--p,0%),#fff var(--p,0%));-webkit-background-clip:text;background-clip:text;color:transparent}
-.next{color:var(--dim);font-size:clamp(22px,2.8vw,36px);min-height:1.4em}
+.next{color:var(--dim);font-size:clamp(22px,3vw,42px);min-height:1.4em}
+.adj{background:rgba(0,0,0,.28);border-radius:18px;padding:12px 16px}
+.adj .bar{flex-wrap:nowrap}.adj button{flex:1}
+@media(max-width:520px){.adj .bar{flex-wrap:wrap}}
 .info{color:var(--dim);font-size:16px}
 .bar{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px;align-items:center}
 .off{font-size:20px;padding:0 8px;white-space:nowrap}
@@ -68,6 +73,12 @@ main{padding:14px max(3vw,14px) 30px;max-width:1400px;margin:auto}
   </form>
 </header>
 <main>
+  <div class="lyrics" aria-live="polite">
+    <div class="prev" id="lprev"></div>
+    <div class="cur" id="lcur"><span>🎤</span></div>
+    <div class="next" id="lnext"></div>
+    <div class="info" id="linfo">A letra aparece aqui.</div>
+  </div>
   <div class="stage">
     <div>
       <div class="video" id="vbox"><div class="vmsg" id="vmsg">
@@ -77,16 +88,15 @@ main{padding:14px max(3vw,14px) 30px;max-width:1400px;margin:auto}
       <div class="recent" id="recent"></div>
     </div>
     <div>
-      <div class="lyrics" aria-live="polite">
-        <div class="prev" id="lprev"></div>
-        <div class="cur" id="lcur"><span>🎤</span></div>
-        <div class="next" id="lnext"></div>
-        <div class="info" id="linfo">A letra aparece aqui.</div>
+      <div class="adj">
+        <div class="info">A letra está fora do tempo da música?</div>
+        <div class="bar" style="margin-top:6px">
+          <button id="slow" title="Atalho: seta para a esquerda">Atrasar letra</button>
+          <span class="off" id="offv">Ajuste: 0,0 s</span>
+          <button id="fast" title="Atalho: seta para a direita">Acelerar letra</button>
+        </div>
       </div>
       <div class="bar">
-        <button id="late" title="Atalho: seta para a direita">Letra atrasada</button>
-        <span class="off" id="offv">Ajuste: 0,0 s</span>
-        <button id="early" title="Atalho: seta para a esquerda">Letra adiantada</button>
         <button id="other">Letra errada? Outra</button>
         <button id="fs">Tela cheia</button>
       </div>
@@ -167,7 +177,7 @@ function parseLRC(txt){
   return res;
 }
 function splitText(s){
-  if(s.length<=34)return [s];
+  if(s.length<=42)return [s];
   const mid=s.length/2; let best=-1,bs=1e9;
   for(let i=1;i<s.length-1;i++){
     if(s[i]!==' ')continue;
@@ -178,7 +188,8 @@ function splitText(s){
 }
 function fmtOff(){ $('offv').textContent='Ajuste: '+(S.offset>0?'+':'')+S.offset.toFixed(1).replace('.',',')+' s'; }
 function setInfo(t){ $('linfo').textContent=t; }
-function setCur(t){ const sp=document.createElement('span'); sp.textContent=t; $('lcur').replaceChildren(sp); return sp; }
+function fit(el){ el.style.fontSize=''; const inner=el.firstChild||el; const cw=el.clientWidth, sw=inner.scrollWidth||el.scrollWidth; if(cw&&sw>cw){ const fs=parseFloat(getComputedStyle(el).fontSize); el.style.fontSize=Math.max(18,Math.floor(fs*cw/sw*.97))+'px'; } }
+function setCur(t){ const sp=document.createElement('span'); sp.textContent=t; $('lcur').replaceChildren(sp); fit($('lcur')); return sp; }
 
 async function searchLyrics(q){
   setInfo('Procurando a letra de "'+q+'"...');
@@ -251,6 +262,7 @@ function draw(){
       $('lprev').textContent=i>0?L[i-1].text:'';
       curSpan=setCur(i<0?'♪ Prepare-se... ♪':(L[i].text||'♪ ♪ ♪'));
       $('lnext').textContent=L[i+1]?L[i+1].text||'♪':'';
+      fit($('lprev')); fit($('lnext'));
     }
     if(curSpan&&i>=0){ const l=L[i]; const p=Math.min(1,(t-l.t)/(l.dur||1)); curSpan.style.setProperty('--p',(p*100).toFixed(1)+'%'); }
     if(S.mode==='manual'&&S.mRunning&&t>L[L.length-1].end+3&&!S.ended)finishSong();
@@ -284,11 +296,13 @@ function pitch(buf,sr){
 async function micOn(){
   if(M.on){ M.on=false; M.stream.getTracks().forEach(t=>t.stop()); M.ctx.close(); $('mic').textContent='Ligar microfone e ganhar nota'; $('live').textContent=''; $('lvl').style.width='0'; return; }
   try{
+    const wasPlaying=playing();
     M.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
     M.ctx=new (window.AudioContext||window.webkitAudioContext)();
     const src=M.ctx.createMediaStreamSource(M.stream); M.an=M.ctx.createAnalyser(); M.an.fftSize=2048; src.connect(M.an);
     M.buf=new Float32Array(M.an.fftSize); M.on=true; resetScore();
     $('mic').textContent='Desligar microfone';
+    if(wasPlaying&&S.player&&S.player.playVideo)setTimeout(()=>{ if(!playing())S.player.playVideo(); },400);
     $('mhint').textContent='Microfone ligado! Cante junto com a letra amarela. A nota aparece no fim da música.';
   }catch(e){ $('mhint').textContent='O navegador não deixou usar o microfone. Clique no cadeado ao lado do endereço e permita o microfone.'; }
 }
@@ -350,8 +364,8 @@ function showRecent(){
   $('recent').replaceChildren(...rec.map(r=>{ const b=document.createElement('button'); b.type='button'; b.textContent=r.title+(best[r.title]?'  ★'+best[r.title]:''); b.onclick=()=>{ $('q').value='https://youtu.be/'+r.id; go($('q').value); }; return b; }));
 }
 $('f').addEventListener('submit',e=>{ e.preventDefault(); go($('q').value); });
-$('late').onclick=()=>{ S.offset+=.5; fmtOff(); };
-$('early').onclick=()=>{ S.offset-=.5; fmtOff(); };
+$('fast').onclick=()=>{ S.offset+=.5; fmtOff(); };
+$('slow').onclick=()=>{ S.offset-=.5; fmtOff(); };
 $('other').onclick=()=>{ if(S.results.length){ S.ri=(S.ri+1)%S.results.length; lastIdx=-2; useResult(); } };
 $('fs').onclick=()=>{ try{ document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen(); }catch(e){} };
 $('mic').onclick=micOn;
@@ -359,7 +373,8 @@ $('mstart').onclick=()=>{ S.mode='manual'; S.mClock=0; S.mStart=performance.now(
 $('mpause').onclick=()=>{ if(S.mRunning){ S.mClock+= (performance.now()-S.mStart)/1000; S.mRunning=false; $('mpause').textContent='Continuar'; } else { S.mStart=performance.now(); S.mRunning=true; $('mpause').textContent='Pausar'; } };
 $('again').onclick=()=>{ $('ov').classList.remove('on'); resetScore(); S.ended=false; if(S.player)S.player.seekTo(0,true),S.player.playVideo(); else if(S.mode==='manual')$('mstart').click(); };
 $('close').onclick=()=>$('ov').classList.remove('on');
-document.addEventListener('keydown',e=>{ if(e.target.tagName==='INPUT')return; if(e.key==='ArrowRight')$('late').click(); if(e.key==='ArrowLeft')$('early').click(); if(e.key==='Escape')$('ov').classList.remove('on'); });
+document.addEventListener('keydown',e=>{ if(e.target.tagName==='INPUT')return; if(e.key==='ArrowRight')$('fast').click(); if(e.key==='ArrowLeft')$('slow').click(); if(e.key==='Escape')$('ov').classList.remove('on'); });
+window.addEventListener('resize',()=>['lprev','lcur','lnext'].forEach(i=>fit($(i))));
 fmtOff(); showRecent(); requestAnimationFrame(draw);
 }
 </script>
