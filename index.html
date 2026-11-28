@@ -38,6 +38,7 @@ main{padding:14px max(3vw,14px) 30px;max-width:1400px;margin:auto}
 .cur span{display:inline-block}
 .cur span{background:linear-gradient(90deg,var(--acc) var(--p,0%),#fff var(--p,0%));-webkit-background-clip:text;background-clip:text;color:transparent}
 .next{color:var(--dim);font-size:clamp(22px,3vw,42px);min-height:1.4em}
+select{font:inherit;font-size:18px;min-height:48px;padding:6px 12px;border-radius:12px;background:#0e0620;color:#fff;border:2px solid #5b3fa8;flex:1 1 240px;max-width:100%}
 .adj{background:rgba(0,0,0,.28);border-radius:18px;padding:12px 16px}
 .adj .bar{flex-wrap:nowrap}.adj button{flex:1}
 @media(max-width:520px){.adj .bar{flex-wrap:wrap}}
@@ -111,6 +112,10 @@ main{padding:14px max(3vw,14px) 30px;max-width:1400px;margin:auto}
           <button class="big" id="mic">Ligar microfone e ganhar nota</button>
           <div class="lvl" aria-hidden="true"><i id="lvl"></i></div>
           <div class="live" id="live"></div>
+        </div>
+        <div class="bar" id="microw" hidden style="margin-top:10px">
+          <label for="micsel" class="info">Microfone:</label>
+          <select id="micsel"></select>
         </div>
         <p class="hint" id="mhint">A nota vale pela voz no tempo certo e pela afinação. Funciona melhor com o som não muito alto perto do microfone.</p>
       </div>
@@ -293,16 +298,27 @@ function pitch(buf,sr){
   }
   return {rms,f:0};
 }
+function micStop(){ if(!M.on)return; M.on=false; M.stream.getTracks().forEach(t=>t.stop()); M.ctx.close(); }
+async function micStart(devId){
+  const wasPlaying=playing();
+  const audio={echoCancellation:false,noiseSuppression:false,autoGainControl:false};
+  if(devId)audio.deviceId={exact:devId};
+  M.stream=await navigator.mediaDevices.getUserMedia({audio});
+  M.ctx=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'playback'});
+  const src=M.ctx.createMediaStreamSource(M.stream); M.an=M.ctx.createAnalyser(); M.an.fftSize=2048; src.connect(M.an);
+  M.buf=new Float32Array(M.an.fftSize); M.on=true;
+  if(wasPlaying&&S.player&&S.player.playVideo)setTimeout(()=>{ if(!playing())S.player.playVideo(); },400);
+  const cur=M.stream.getAudioTracks()[0].getSettings().deviceId;
+  const devs=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput'&&d.deviceId!=='default'&&d.deviceId!=='communications');
+  const sel=$('micsel'); sel.replaceChildren(...devs.map(d=>{ const o=document.createElement('option'); o.value=d.deviceId; o.textContent=d.label||'Microfone'; o.selected=d.deviceId===cur; return o; }));
+  $('microw').hidden=devs.length<2;
+}
 async function micOn(){
-  if(M.on){ M.on=false; M.stream.getTracks().forEach(t=>t.stop()); M.ctx.close(); $('mic').textContent='Ligar microfone e ganhar nota'; $('live').textContent=''; $('lvl').style.width='0'; return; }
+  if(M.on){ micStop(); $('mic').textContent='Ligar microfone e ganhar nota'; $('live').textContent=''; $('lvl').style.width='0'; return; }
   try{
-    const wasPlaying=playing();
-    M.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
-    M.ctx=new (window.AudioContext||window.webkitAudioContext)();
-    const src=M.ctx.createMediaStreamSource(M.stream); M.an=M.ctx.createAnalyser(); M.an.fftSize=2048; src.connect(M.an);
-    M.buf=new Float32Array(M.an.fftSize); M.on=true; resetScore();
+    try{ await micStart(store.get('kk-mic','')); }catch(e){ if(e.name==='OverconstrainedError'||e.name==='NotFoundError')await micStart(''); else throw e; }
+    resetScore();
     $('mic').textContent='Desligar microfone';
-    if(wasPlaying&&S.player&&S.player.playVideo)setTimeout(()=>{ if(!playing())S.player.playVideo(); },400);
     $('mhint').textContent='Microfone ligado! Cante junto com a letra amarela. A nota aparece no fim da música.';
   }catch(e){ $('mhint').textContent='O navegador não deixou usar o microfone. Clique no cadeado ao lado do endereço e permita o microfone.'; }
 }
@@ -369,6 +385,7 @@ $('slow').onclick=()=>{ S.offset-=.5; fmtOff(); };
 $('other').onclick=()=>{ if(S.results.length){ S.ri=(S.ri+1)%S.results.length; lastIdx=-2; useResult(); } };
 $('fs').onclick=()=>{ try{ document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen(); }catch(e){} };
 $('mic').onclick=micOn;
+$('micsel').onchange=async()=>{ const id=$('micsel').value; store.set('kk-mic',id); micStop(); try{ await micStart(id); }catch(e){ $('mhint').textContent='Não consegui usar esse microfone. Escolha outro.'; } };
 $('mstart').onclick=()=>{ S.mode='manual'; S.mClock=0; S.mStart=performance.now(); S.mRunning=true; S.ended=false; resetScore(); $('mpause').textContent='Pausar'; };
 $('mpause').onclick=()=>{ if(S.mRunning){ S.mClock+= (performance.now()-S.mStart)/1000; S.mRunning=false; $('mpause').textContent='Continuar'; } else { S.mStart=performance.now(); S.mRunning=true; $('mpause').textContent='Pausar'; } };
 $('again').onclick=()=>{ $('ov').classList.remove('on'); resetScore(); S.ended=false; if(S.player)S.player.seekTo(0,true),S.player.playVideo(); else if(S.mode==='manual')$('mstart').click(); };
